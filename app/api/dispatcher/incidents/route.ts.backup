@@ -1,0 +1,269 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireSession, UnauthorizedError } from '@/lib/api/auth';
+import { db } from '@/lib/db';
+import { branch, incident, incidentEvent, user } from '@/db/schema';
+import { desc, eq, ne } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
+import { createInitialContext } from '@/lib/services/intervention-state-machine';
+
+const DISPATCH_ROLES = new Set(['dispatcher', 'admin', 'superadmin']);
+
+function assertDispatcher(role: string) {
+  if (!DISPATCH_ROLES.has(role)) {
+    throw new Error('forbidden');
+  }
+}
+
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface CreateIncidentPayload {
+  companyName: string;
+  companyPhone: string;
+  companyEmail: string;
+  description: string;
+  onsiteName: string;
+  onsitePhone: string;
+  responsibleName: string;
+  responsiblePhone: string;
+  locationAddress: string;
+  locationLat: number;
+  locationLng: number;
+  branchId: string | null;
+}
+
+function normalizeString(value: unknown): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function parseCoordinate(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = parseFloat(value);
+    if (!Number.isNaN(parsed) && Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+function validatePayload(data: Record<string, unknown>): {
+  payload?: CreateIncidentPayload;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const payload: CreateIncidentPayload = {
+    companyName: normalizeString(data.companyName),
+    companyPhone: normalizeString(data.companyPhone),
+    companyEmail: normalizeString(data.companyEmail),
+    description: normalizeString(data.description),
+    onsiteName: normalizeString(data.onsiteName),
+    onsitePhone: normalizeString(data.onsitePhone),
+    responsibleName: normalizeString(
+      data.responsibleName || data.companyName || '',
+    ),
+    responsiblePhone: normalizeString(
+      data.responsiblePhone || data.companyPhone || '',
+    ),
+    locationAddress: normalizeString(data.locationAddress),
+    locationLat: 0,
+    locationLng: 0,
+    branchId: normalizeString(data.branchId) || null,
+  };
+
+  if (!payload.companyName) {
+    errors.push('Le nom de l’entreprise est requis.');
+  }
+
+  if (!payload.companyPhone) {
+    errors.push('Le numéro de téléphone entreprise est requis.');
+  }
+
+  if (!payload.companyEmail) {
+    errors.push('Le courriel entreprise est requis.');
+  } else if (!emailRegex.test(payload.companyEmail)) {
+    errors.push('Le courriel entreprise est invalide.');
+  }
+
+  if (!payload.description) {
+    errors.push('La description de l’incident est requise.');
+  }
+
+  if (!payload.onsiteName) {
+    errors.push('Le nom du contact sur site est requis.');
+  }
+
+  if (!payload.onsitePhone) {
+    errors.push('Le numéro du contact sur site est requis.');
+  }
+
+  if (!payload.responsibleName) {
+    errors.push('Le nom du responsable est requis.');
+  }
+
+  if (!payload.responsiblePhone) {
+    errors.push('Le numéro du responsable est requis.');
+  }
+
+  if (!payload.locationAddress) {
+    errors.push('L’adresse du site est requise.');
+  }
+
+  const lat = parseCoordinate(data.locationLat);
+  const lng = parseCoordinate(data.locationLng);
+
+  if (lat === null || lng === null) {
+    errors.push('Les coordonnées GPS sont invalides.');
+  } else {
+    payload.locationLat = lat;
+    payload.locationLng = lng;
+  }
+
+  return {
+    payload: errors.length ? undefined : payload,
+    errors,
+  };
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const session = await requireSession(request);
+    assertDispatcher(session.user.role);
+
+    const incidents = await db
+      .select({
+        id: incident.id,
+        status: incident.status,
+        clientCompany: incident.clientCompany,
+        clientPhone: incident.clientPhone,
+        clientEmail: incident.clientEmail,
+        problemNature: incident.problemNature,
+        locationAddress: incident.locationAddress,
+        locationLat: incident.locationLat,
+        locationLng: incident.locationLng,
+        onsiteContactName: incident.onsiteContactName,
+        onsiteContactPhone: incident.onsiteContactPhone,
+        responsibleName: incident.responsibleName,
+        responsiblePhone: incident.responsiblePhone,
+        assignedTechId: incident.assignedTechId,
+        assignedTechName: user.name,
+        assignedTechPhone: user.phone,
+        createdAt: incident.createdAt,
+        updatedAt: incident.updatedAt,
+      })
+      .from(incident)
+      .leftJoin(user, eq(user.id, incident.assignedTechId))
+      .where(ne(incident.status, 'cancelled'))
+      .orderBy(desc(incident.createdAt))
+      .limit(50);
+
+    return NextResponse.json({
+      success: true,
+      incidents,
+    });
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === 'forbidden') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    console.error('Dispatcher incidents error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const session = await requireSession(request);
+    assertDispatcher(session.user.role);
+
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { error: 'Format JSON invalide.' },
+        { status: 400 },
+      );
+    }
+
+    const { payload, errors } = validatePayload(body as Record<string, unknown>);
+    if (!payload) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: errors },
+        { status: 422 },
+      );
+    }
+
+    let resolvedBranchId: string | null = payload.branchId;
+    if (payload.branchId) {
+      const [branchRecord] = await db
+        .select({ id: branch.id })
+        .from(branch)
+        .where(eq(branch.id, payload.branchId))
+        .limit(1);
+      if (!branchRecord) {
+        return NextResponse.json(
+          { error: 'Succursale invalide' },
+          { status: 400 },
+        );
+      }
+      resolvedBranchId = branchRecord.id;
+    }
+
+    const incidentId = nanoid();
+    const context = createInitialContext(incidentId);
+    const now = new Date();
+
+    await db.insert(incident).values({
+      id: incidentId,
+      status: 'created',
+      clientCompany: payload.companyName,
+      clientPhone: payload.companyPhone,
+      clientEmail: payload.companyEmail,
+      problemNature: payload.description,
+      onsiteContactName: payload.onsiteName,
+      onsiteContactPhone: payload.onsitePhone,
+      responsibleName: payload.responsibleName,
+      responsiblePhone: payload.responsiblePhone,
+      locationLat: payload.locationLat,
+      locationLng: payload.locationLng,
+      locationAddress: payload.locationAddress,
+      branchId: resolvedBranchId,
+      assignedTechId: null,
+      interventionTypeId: null,
+      stateContext: JSON.stringify(context),
+      requiresManualReview: false,
+      reviewReason: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await db.insert(incidentEvent).values({
+      id: nanoid(),
+      incidentId,
+      userId: session.user.id,
+      eventType: 'INCIDENT_CREATED',
+      contentText: `${payload.companyName} • ${payload.description.slice(0, 140)}`,
+    });
+
+    return NextResponse.json({
+      success: true,
+      incidentId,
+      state: context.state,
+    });
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === 'forbidden') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    console.error('Create incident error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+

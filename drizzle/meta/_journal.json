@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1762965485940,
+      "tag": "0000_worried_ultimo",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1762980000000,
+      "tag": "0001_add_incident_feed",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "8",
+      "when": 1763116800000,
+      "tag": "0002_add_incident_client_contacts",
+      "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "9",
+      "when": 1763116900000,
+      "tag": "0003_add_intervention_assessment",
+      "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": 10,
+      "when": 1763171684000,
+      "tag": "0004_add_user_banned",
+      "breakpoints": false
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1763319617682,
+      "tag": "0005_lovely_mariko_yashida",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1763789370237,
+      "tag": "0006_rapid_master_chief",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1764840000000,
+      "tag": "0007_mission_capture",
+      "breakpoints": true
+    }
+  ]
+}

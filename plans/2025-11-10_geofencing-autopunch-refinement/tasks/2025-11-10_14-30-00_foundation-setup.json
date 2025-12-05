@@ -1,0 +1,38 @@
+[
+  {
+    "id": "1",
+    "description": "[P:foundation-1] Scaffold Next.js app with TypeScript + Tailwind",
+    "status": "completed",
+    "content": "Created manually with all config files"
+  },
+  {
+    "id": "2",
+    "description": "[P:foundation-2] Configure Drizzle ORM + SQLite local DB",
+    "status": "completed",
+    "content": "Drizzle configured, database pushed successfully"
+  },
+  {
+    "id": "3",
+    "description": "[P:foundation-3] Set up Better Auth with user roles",
+    "status": "completed",
+    "content": "Better Auth configured with Drizzle adapter, API route created"
+  },
+  {
+    "id": "4",
+    "description": "[P:foundation-4] Create database schema (users, incidents, punches, geofences)",
+    "status": "completed",
+    "content": "Complete schema with all tables from refined plan"
+  },
+  {
+    "id": "5",
+    "description": "[P:foundation-5] Seed test data (service points, users)",
+    "status": "completed",
+    "content": "Seed script with passwords - 4 users, 3 service points, 2 intervention types, 1 test incident"
+  },
+  {
+    "id": "6",
+    "description": "[P:foundation-6] Basic auth UI (login/logout)",
+    "status": "completed",
+    "content": "Login page and dashboard created with role-based views"
+  }
+]

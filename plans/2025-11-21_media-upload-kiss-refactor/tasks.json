@@ -1,0 +1,38 @@
+[
+  {
+    "id": "P1",
+    "title": "[P1] Schema + Migration - Ajouter colonnes soft delete",
+    "status": "pending",
+    "content": "Modifier schema.ts: deleted_at, phase, label, display_order, reviewed_by, reviewed_at + indexes"
+  },
+  {
+    "id": "P2",
+    "title": "[P2] API Routes - Soft delete endpoints",
+    "status": "pending",
+    "content": "Modifier upload route, créer by-incident route, modifier delete pour soft delete, ajouter restore"
+  },
+  {
+    "id": "P3",
+    "title": "[P3] MediaManager v2 - Fetch depuis DB",
+    "status": "pending",
+    "content": "Refactor pour fetch DB au lieu de state local, soft delete, undo, drag & drop order"
+  },
+  {
+    "id": "P4",
+    "title": "[P4] PhotoCapture v2 - Upload immédiat",
+    "status": "pending",
+    "content": "Upload dès capture, overlay progress, onPhotosComplete(mediaIds) au lieu de blobs"
+  },
+  {
+    "id": "P5",
+    "title": "[P5] VideoRecorder v2 - Upload immédiat",
+    "status": "pending",
+    "content": "Identique PhotoCapture: upload immédiat, onVideoComplete(mediaId)"
+  },
+  {
+    "id": "P6",
+    "title": "[P6] Simplifier ArrivalModal",
+    "status": "pending",
+    "content": "Retirer upload logic, MediaManager v2, onSubmit() juste transition phase"
+  }
+]

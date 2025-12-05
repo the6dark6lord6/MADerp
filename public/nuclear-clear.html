@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Nuclear Clear - MAD CRM</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 50px auto;
+      padding: 20px;
+      background: #f8fafc;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #dc2626;
+      margin-top: 0;
+    }
+    button {
+      background: #dc2626;
+      color: white;
+      border: none;
+      padding: 15px 30px;
+      font-size: 16px;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    button:hover {
+      background: #b91c1c;
+    }
+    .info {
+      background: #fef3c7;
+      border-left: 4px solid #f59e0b;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+    .success {
+      background: #d1fae5;
+      border-left: 4px solid #10b981;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+    .log {
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 15px;
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      max-height: 400px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧹 Nuclear Clear Cache</h1>
+    
+    <div class="info">
+      <strong>⚠️ Attention!</strong> Cette page va vider TOUT le cache navigateur pour MAD CRM:
+      <ul>
+        <li>localStorage</li>
+        <li>sessionStorage</li>
+        <li>IndexedDB</li>
+        <li>Service Workers</li>
+        <li>Cookies</li>
+      </ul>
+    </div>
+
+    <button onclick="nuclearClear()">💣 CLEAR EVERYTHING</button>
+    
+    <button onclick="checkStatus()" style="background: #3b82f6;">
+      🔍 Check Status First
+    </button>
+
+    <div id="log" class="log" style="display:none;"></div>
+  </div>
+
+  <script>
+    function log(message) {
+      const logDiv = document.getElementById('log');
+      logDiv.style.display = 'block';
+      logDiv.textContent += message + '\n';
+      console.log(message);
+    }
+
+    async function checkStatus() {
+      document.getElementById('log').textContent = '';
+      log('🔍 Checking Cache Status...\n');
+      
+      // LocalStorage
+      log(`📦 localStorage: ${localStorage.length} keys`);
+      if (localStorage.length > 0) {
+        Object.keys(localStorage).forEach(key => {
+          log(`   - ${key}`);
+        });
+      }
+      log('');
+      
+      // SessionStorage
+      log(`📦 sessionStorage: ${sessionStorage.length} keys`);
+      if (sessionStorage.length > 0) {
+        Object.keys(sessionStorage).forEach(key => {
+          log(`   - ${key}`);
+        });
+      }
+      log('');
+      
+      // IndexedDB
+      try {
+        const dbs = await indexedDB.databases();
+        log(`📦 IndexedDB: ${dbs.length} databases`);
+        dbs.forEach(db => {
+          log(`   - ${db.name} (v${db.version})`);
+        });
+      } catch (e) {
+        log(`📦 IndexedDB: Unable to check (${e.message})`);
+      }
+      log('');
+      
+      // Service Workers
+      if ('serviceWorker' in navigator) {
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          log(`📦 Service Workers: ${registrations.length} registered`);
+          registrations.forEach(reg => {
+            log(`   - ${reg.scope}`);
+          });
+        } catch (e) {
+          log(`📦 Service Workers: Unable to check (${e.message})`);
+        }
+      }
+      log('');
+      
+      // Check API
+      log('📡 Checking API...');
+      try {
+        const response = await fetch('/api/tech/interventions?status=active');
+        const data = await response.json();
+        log(`   Response: ${response.status}`);
+        if (data.interventions) {
+          log(`   Interventions: ${data.interventions.length}`);
+          if (data.interventions.length > 0) {
+            log('   ❌ API returns incidents (DB has active incidents)');
+            data.interventions.forEach((item, i) => {
+              log(`      ${i+1}. ${item.incident.id} - ${item.incident.status}`);
+            });
+          } else {
+            log('   ✅ API returns empty (DB clean)');
+          }
+        }
+      } catch (e) {
+        log(`   ❌ API Error: ${e.message}`);
+      }
+      
+      log('\n✅ Status check complete');
+    }
+
+    async function nuclearClear() {
+      if (!confirm('⚠️ VRAIMENT vider TOUT le cache?\n\nCette action est irréversible!')) {
+        return;
+      }
+      
+      document.getElementById('log').textContent = '';
+      log('💣 Starting Nuclear Clear...\n');
+      
+      // 1. Clear localStorage
+      log('🧹 Clearing localStorage...');
+      const lsKeys = Object.keys(localStorage);
+      localStorage.clear();
+      log(`   ✅ Cleared ${lsKeys.length} keys`);
+      
+      // 2. Clear sessionStorage
+      log('🧹 Clearing sessionStorage...');
+      const ssKeys = Object.keys(sessionStorage);
+      sessionStorage.clear();
+      log(`   ✅ Cleared ${ssKeys.length} keys`);
+      
+      // 3. Clear IndexedDB
+      log('🧹 Clearing IndexedDB...');
+      try {
+        const dbs = await indexedDB.databases();
+        for (const db of dbs) {
+          await new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(db.name);
+            request.onsuccess = () => {
+              log(`   ✅ Deleted database: ${db.name}`);
+              resolve();
+            };
+            request.onerror = () => reject(request.error);
+          });
+        }
+      } catch (e) {
+        log(`   ⚠️ IndexedDB error: ${e.message}`);
+      }
+      
+      // 4. Unregister Service Workers
+      if ('serviceWorker' in navigator) {
+        log('🧹 Unregistering Service Workers...');
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          for (const registration of registrations) {
+            await registration.unregister();
+            log(`   ✅ Unregistered: ${registration.scope}`);
+          }
+        } catch (e) {
+          log(`   ⚠️ Service Worker error: ${e.message}`);
+        }
+      }
+      
+      // 5. Clear cookies (same origin only)
+      log('🧹 Clearing cookies...');
+      const cookies = document.cookie.split(';');
+      for (const cookie of cookies) {
+        const name = cookie.split('=')[0].trim();
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
+        log(`   ✅ Cleared cookie: ${name}`);
+      }
+      
+      log('\n✅ Nuclear clear complete!');
+      log('\n🔄 Reloading page in 2 seconds...');
+      
+      setTimeout(() => {
+        window.location.href = '/tech';
+      }, 2000);
+    }
+  </script>
+</body>
+</html>

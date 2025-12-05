@@ -1,0 +1,44 @@
+[
+  {
+    "id": "1",
+    "status": "completed",
+    "title": "[MVP-1.1] Ajouter rôle 'accounting' au schema + migration",
+    "tag": "[P:mvp-1.1]",
+    "content": "Modifier db/schema.ts pour ajouter 'accounting' au enum role du user table"
+  },
+  {
+    "id": "2",
+    "status": "completed",
+    "title": "[MVP-1.2] Créer tables invoices, billing_snooze_log, quickbooks_mapping",
+    "tag": "[P:mvp-1.2]",
+    "content": "Schema complet pour factures avec types TypeScript pour InvoiceLineItem et InvoiceAdjustment"
+  },
+  {
+    "id": "3",
+    "status": "completed",
+    "title": "[MVP-1.3] Service billing-calculator.ts avec calculs temps/km/deadline",
+    "tag": "[P:mvp-1.3]",
+    "content": "Fonctions: calculateBillableTime, calculateBillableKm, generateInvoiceLines, applyFaultAdjustments, calculateInvoiceTotal, calculateBillingDeadline"
+  },
+  {
+    "id": "4",
+    "status": "completed",
+    "title": "[MVP-2] API endpoints /api/accounting/* (queue, details, create, snooze, mark-paid, push-qb)",
+    "tag": "[P:mvp-2]",
+    "content": "6 endpoints avec auth check role accounting + QuickBooks push (mock pour MVP)"
+  },
+  {
+    "id": "5",
+    "status": "completed",
+    "title": "[MVP-3] Hooks: useBillingQueue, useInterventionBilling, useInvoiceGenerator",
+    "tag": "[P:mvp-3]",
+    "content": "3 hooks custom pour gestion queue et génération factures"
+  },
+  {
+    "id": "6",
+    "status": "pending",
+    "title": "[MVP-4] UI Console: /accounting avec sidebars collapsible + placeholders dev mode",
+    "tag": "[P:mvp-4]",
+    "content": "Layout 3 colonnes collapsible, auto-expand, placeholders mix avec real data"
+  }
+]

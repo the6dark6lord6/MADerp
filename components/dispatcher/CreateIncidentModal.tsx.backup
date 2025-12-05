@@ -1,0 +1,625 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+type StepKey = 'client' | 'contacts' | 'location' | 'review';
+
+const STEP_ORDER: Array<{ id: StepKey; label: string; description: string }> = [
+  { id: 'client', label: 'Entreprise', description: 'Identité et incident' },
+  { id: 'contacts', label: 'Contacts', description: 'Qui joindre' },
+  { id: 'location', label: 'Localisation', description: 'Adresse ou GPS' },
+  { id: 'review', label: 'Validation', description: 'Relecture finale' },
+];
+
+interface CreateIncidentModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onCreated: (incidentId: string) => void;
+}
+
+interface IncidentForm {
+  companyName: string;
+  companyPhone: string;
+  companyEmail: string;
+  description: string;
+  onsiteName: string;
+  onsitePhone: string;
+  responsibleName: string;
+  responsiblePhone: string;
+  locationAddress: string;
+  locationLat: string;
+  locationLng: string;
+}
+
+const initialForm: IncidentForm = {
+  companyName: '',
+  companyPhone: '',
+  companyEmail: '',
+  description: '',
+  onsiteName: '',
+  onsitePhone: '',
+  responsibleName: '',
+  responsiblePhone: '',
+  locationAddress: '',
+  locationLat: '',
+  locationLng: '',
+};
+
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateStep(step: StepKey, form: IncidentForm): string[] {
+  const errors: string[] = [];
+  if (step === 'client' || step === 'review') {
+    if (!form.companyName.trim()) errors.push('Nom de l’entreprise requis');
+    if (!form.companyPhone.trim()) errors.push('Téléphone entreprise requis');
+    if (!form.companyEmail.trim()) {
+      errors.push('Courriel entreprise requis');
+    } else if (!emailRegex.test(form.companyEmail.trim())) {
+      errors.push('Courriel entreprise invalide');
+    }
+    if (!form.description.trim()) errors.push('Décrire le problème est obligatoire');
+  }
+
+  if (step === 'contacts' || step === 'review') {
+    if (!form.onsiteName.trim()) errors.push('Nom du contact sur site requis');
+    if (!form.onsitePhone.trim()) errors.push('Téléphone du contact sur site requis');
+    if (!form.responsibleName.trim()) errors.push('Nom du responsable requis');
+    if (!form.responsiblePhone.trim()) errors.push('Téléphone du responsable requis');
+  }
+
+  if (step === 'location' || step === 'review') {
+    if (!form.locationAddress.trim()) errors.push('Adresse exacte requise');
+
+    const lat = parseFloat(form.locationLat);
+    const lng = parseFloat(form.locationLng);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+      errors.push('Coordonnées GPS invalides');
+    }
+  }
+
+  return errors;
+}
+
+export function CreateIncidentModal({
+  isOpen,
+  onClose,
+  onCreated,
+}: CreateIncidentModalProps) {
+  const [stepIndex, setStepIndex] = useState(0);
+  const [form, setForm] = useState<IncidentForm>(initialForm);
+  const [copyCompanyContact, setCopyCompanyContact] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverDetails, setServerDetails] = useState<string[]>([]);
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  const activeStep = STEP_ORDER[stepIndex]?.id ?? 'client';
+
+  useEffect(() => {
+    if (!copyCompanyContact || activeStep === 'review') {
+      return;
+    }
+    setForm((prev) => {
+      if (
+        prev.responsibleName === form.companyName &&
+        prev.responsiblePhone === form.companyPhone
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        responsibleName: form.companyName,
+        responsiblePhone: form.companyPhone,
+      };
+    });
+  }, [copyCompanyContact, form.companyName, form.companyPhone, activeStep]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setForm(initialForm);
+      setStepIndex(0);
+      setServerError(null);
+      setServerDetails([]);
+      setCopyCompanyContact(true);
+      setGeoError(null);
+      setGeoLoading(false);
+    }
+  }, [isOpen]);
+
+  const stepErrors = useMemo(
+    () => validateStep(activeStep, form),
+    [activeStep, form],
+  );
+
+  const reviewErrors = useMemo(
+    () => validateStep('review', form),
+    [form],
+  );
+
+  const canContinue =
+    activeStep === 'review' ? reviewErrors.length === 0 : stepErrors.length === 0;
+
+  const handleChange = (
+    field: keyof IncidentForm,
+    value: string,
+  ) => {
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+    setServerError(null);
+    setServerDetails([]);
+  };
+
+  const handleNext = () => {
+    if (!canContinue) return;
+    setStepIndex((prev) => Math.min(prev + 1, STEP_ORDER.length - 1));
+  };
+
+  const handlePrev = () => {
+    setStepIndex((prev) => Math.max(prev - 1, 0));
+  };
+
+  const handleUseGps = () => {
+    if (!navigator.geolocation) {
+      setGeoError('GPS non disponible sur cet appareil.');
+      return;
+    }
+
+    setGeoLoading(true);
+    setGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setGeoLoading(false);
+        handleChange('locationLat', position.coords.latitude.toFixed(6));
+        handleChange('locationLng', position.coords.longitude.toFixed(6));
+      },
+      (error) => {
+        setGeoLoading(false);
+        setGeoError(
+          error.message || 'Impossible de récupérer la position GPS.',
+        );
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 8000,
+      },
+    );
+  };
+
+  const handleSubmit = async () => {
+    if (reviewErrors.length > 0) {
+      return;
+    }
+
+    setSubmitting(true);
+    setServerError(null);
+    setServerDetails([]);
+
+    try {
+      const response = await fetch('/api/dispatcher/incidents', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          companyName: form.companyName,
+          companyPhone: form.companyPhone,
+          companyEmail: form.companyEmail,
+          description: form.description,
+          onsiteName: form.onsiteName,
+          onsitePhone: form.onsitePhone,
+          responsibleName: form.responsibleName,
+          responsiblePhone: form.responsiblePhone,
+          locationAddress: form.locationAddress,
+          locationLat: parseFloat(form.locationLat),
+          locationLng: parseFloat(form.locationLng),
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setServerError(payload.error || 'Création impossible.');
+        if (Array.isArray(payload.details)) {
+          setServerDetails(payload.details);
+        }
+        return;
+      }
+
+      onCreated(payload.incidentId);
+      setForm(initialForm);
+      setStepIndex(0);
+      onClose();
+    } catch (error) {
+      console.error('Create incident failed', error);
+      setServerError('Erreur inattendue. Réessayez.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!isOpen) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <div className="absolute inset-0 bg-slate-900/70" />
+      <div className="relative z-10 w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
+              Fiche intervention poka-yoke
+            </p>
+            <h2 className="text-2xl font-semibold text-slate-900">
+              Créer un incident
+            </h2>
+            <p className="text-xs text-slate-500">
+              {STEP_ORDER[stepIndex]?.description}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => !submitting && onClose()}
+            disabled={submitting}
+            className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
+          >
+            <svg className="h-5 w-5" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="border-b border-slate-100 px-6 py-3">
+          <div className="flex flex-wrap gap-3">
+            {STEP_ORDER.map((step, index) => {
+              const isActive = index === stepIndex;
+              const isCompleted = index < stepIndex;
+              return (
+                <div key={step.id} className="flex items-center gap-2 text-sm">
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${
+                      isActive
+                        ? 'border-blue-600 bg-blue-50 text-blue-700'
+                        : isCompleted
+                        ? 'border-green-500 bg-green-50 text-green-700'
+                        : 'border-slate-200 text-slate-400'
+                    }`}
+                  >
+                    {index + 1}
+                  </span>
+                  <div>
+                    <p
+                      className={`text-xs font-semibold ${
+                        isActive
+                          ? 'text-slate-900'
+                          : isCompleted
+                          ? 'text-slate-600'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {step.label}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="max-h-[70vh] overflow-y-auto px-6 py-4">
+          {serverError && (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <p className="font-semibold">{serverError}</p>
+              {serverDetails.length > 0 && (
+                <ul className="mt-2 list-disc pl-5 text-xs">
+                  {serverDetails.map((detail) => (
+                    <li key={detail}>{detail}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {activeStep === 'client' && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Entreprise *
+                </label>
+                <input
+                  type="text"
+                  value={form.companyName}
+                  onChange={(event) => handleChange('companyName', event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  placeholder="Transport ABC Inc."
+                />
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Téléphone *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.companyPhone}
+                    onChange={(event) => handleChange('companyPhone', event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    placeholder="418-555-0199"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Courriel *
+                  </label>
+                  <input
+                    type="email"
+                    value={form.companyEmail}
+                    onChange={(event) => handleChange('companyEmail', event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    placeholder="dispatch@entreprise.com"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Description de l’incident *
+                </label>
+                <textarea
+                  value={form.description}
+                  onChange={(event) => handleChange('description', event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  rows={4}
+                  placeholder="Ex.: Alternateur brûlé, camion immobile dans zone de chargement."
+                />
+              </div>
+            </div>
+          )}
+
+          {activeStep === 'contacts' && (
+            <div className="space-y-6">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-sm font-semibold text-slate-900">
+                  Contact sur site *
+                </p>
+                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Nom complet
+                    </label>
+                    <input
+                      type="text"
+                      value={form.onsiteName}
+                      onChange={(event) => handleChange('onsiteName', event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Téléphone
+                    </label>
+                    <input
+                      type="text"
+                      value={form.onsitePhone}
+                      onChange={(event) => handleChange('onsitePhone', event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
+                      Responsables entreprise *
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Pour facturation / suivi
+                    </p>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-500">
+                    <input
+                      type="checkbox"
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      checked={copyCompanyContact}
+                      onChange={(event) => setCopyCompanyContact(event.target.checked)}
+                    />
+                    Copier infos entreprise
+                  </label>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Nom complet
+                    </label>
+                    <input
+                      type="text"
+                      value={form.responsibleName}
+                      onChange={(event) => handleChange('responsibleName', event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      disabled={copyCompanyContact}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Téléphone
+                    </label>
+                    <input
+                      type="text"
+                      value={form.responsiblePhone}
+                      onChange={(event) => handleChange('responsiblePhone', event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      disabled={copyCompanyContact}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeStep === 'location' && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Adresse complète du site *
+                </label>
+                <textarea
+                  value={form.locationAddress}
+                  onChange={(event) => handleChange('locationAddress', event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  rows={3}
+                  placeholder="123 Route 138, Km 45, poste de pesée, direction Est."
+                />
+              </div>
+              <div className="rounded-lg border border-slate-200 p-3 text-xs text-slate-600">
+                <p className="font-semibold text-slate-900">
+                  Mode GPS
+                </p>
+                <p>
+                  Rentrer les Coordonnées ou utiliser le GPS du Téléphone pour éviter les erreurs.
+                </p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Latitude *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.locationLat}
+                    onChange={(event) => handleChange('locationLat', event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    placeholder="48.523600"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Longitude *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.locationLng}
+                    onChange={(event) => handleChange('locationLng', event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    placeholder="-70.123450"
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleUseGps}
+                disabled={geoLoading}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed"
+              >
+                {geoLoading ? 'Lecture GPS...' : 'Utiliser ma position GPS'}
+              </button>
+              {geoError && (
+                <p className="text-xs text-red-600">{geoError}</p>
+              )}
+            </div>
+          )}
+
+          {activeStep === 'review' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Résumé
+                </h3>
+                <dl className="mt-3 space-y-2 text-sm text-slate-600">
+                  <div>
+                    <dt className="font-semibold text-slate-700">Entreprise</dt>
+                    <dd>{form.companyName}</dd>
+                    <dd>{form.companyPhone} • {form.companyEmail}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-slate-700">Incident</dt>
+                    <dd>{form.description}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-slate-700">Contact sur site</dt>
+                    <dd>{form.onsiteName}</dd>
+                    <dd>{form.onsitePhone}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-slate-700">Responsable</dt>
+                    <dd>{form.responsibleName}</dd>
+                    <dd>{form.responsiblePhone}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-slate-700">Localisation</dt>
+                    <dd>{form.locationAddress}</dd>
+                    <dd>
+                      {form.locationLat}, {form.locationLng}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              {reviewErrors.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <p className="font-semibold">À compléter</p>
+                  <ul className="mt-2 list-disc pl-5">
+                    {reviewErrors.map((error) => (
+                      <li key={error}>{error}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {stepErrors.length > 0 && activeStep !== 'review' && (
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+              <p className="font-semibold">Compléter les champs requis:</p>
+              <ul className="mt-1 list-disc pl-4">
+                {stepErrors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
+          <div className="text-xs text-slate-500">
+            {activeStep === 'review'
+              ? 'Confirmer les informations avant de lancer l’incident.'
+              : 'Tous les champs marqués * sont obligatoires.'}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handlePrev}
+              disabled={stepIndex === 0 || submitting}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Retour
+            </button>
+            {activeStep === 'review' ? (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={submitting || reviewErrors.length > 0}
+                className="rounded-lg bg-green-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting ? 'Création...' : 'Lancer l’incident'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={!canContinue}
+                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Continuer
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+

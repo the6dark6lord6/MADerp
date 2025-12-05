@@ -1,0 +1,54 @@
+­ƒöì Comparaison des schemas DB
+
+============================================================
+
+­ƒôè Nombre de tables:
+  local.db:    29 tables
+  mad_crm.db:  28 tables
+
+ÔÜá´©Å  Tables SEULEMENT dans local.db:
+  - page_metadata
+
+Ô£ô Tables communes: 28
+
+ÔØî ARCHITECTURES DIFF├ëRENTES
+
+Ô£ô Table incident: Colonnes identiques (31 colonnes)
+
+ÔÜá´©Å  Table media_asset: 6 colonnes diff├®rentes
+    Seulement dans local.db: deleted_at, phase, label, display_order, reviewed_by, reviewed_at
+
+Ô£ô Table user: Colonnes identiques (12 colonnes)
+
+ÔÜá´©Å  Table invoice: 6 colonnes diff├®rentes
+    Seulement dans mad_crm.db: issued_at, due_at, quickbooks_sync_token, quickbooks_last_sync_at, created_at, updated_at
+
+============================================================
+
+­ƒôª Nombre de DONN├ëES (rows):
+
+  incident:
+    local.db:    0 rows
+    mad_crm.db:  11 rows
+    ÔÜá´©Å  DIFF├ëRENCE: 11 rows
+
+  media_asset:
+    local.db:    0 rows
+    mad_crm.db:  51 rows
+    ÔÜá´©Å  DIFF├ëRENCE: 51 rows
+
+  user:
+    local.db:    0 rows
+    mad_crm.db:  4 rows
+    ÔÜá´©Å  DIFF├ëRENCE: 4 rows
+
+  invoice:
+    local.db:    0 rows
+    mad_crm.db:  3 rows
+    ÔÜá´©Å  DIFF├ëRENCE: 3 rows
+
+============================================================
+
+­ƒÆí CONCLUSION:
+  ÔØî Architectures DIFF├ëRENTES!
+  ­ƒÆí Recommandation: Synchroniser schemas puis choisir une DB
